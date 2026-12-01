@@ -16,6 +16,8 @@ import {
   SendIcon,
   AwardIcon,
   QuoteIcon,
+  MailIcon,
+  LinkedinIcon,
 } from "./icons";
 import { experience, skillCategories, profile, leadership, thought } from "./data";
 
@@ -754,12 +756,14 @@ export function DirectContactSection({ standalone = false }) {
 
           <ul className="contact-channels-list">
             <li>
-              <a href={`mailto:${profile.email}`} className="contact-card card-lift">
+              <a href={`mailto:${profile.email}`} className="contact-card">
+                <span className="contact-card-icon">
+                  <MailIcon size={16} />
+                </span>
                 <div>
                   <p className="contact-card-title">{profile.email}</p>
                   <p className="contact-card-desc">Quick questions & direct inquiries</p>
                 </div>
-                <ArrowUpRightIcon size={14} />
               </a>
             </li>
             <li>
@@ -767,13 +771,15 @@ export function DirectContactSection({ standalone = false }) {
                 href={profile.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="contact-card card-lift"
+                className="contact-card"
               >
+                <span className="contact-card-icon">
+                  <LinkedinIcon size={16} />
+                </span>
                 <div>
                   <p className="contact-card-title">Connect on LinkedIn</p>
                   <p className="contact-card-desc">Roles, referrals & professional network</p>
                 </div>
-                <ArrowUpRightIcon size={14} />
               </a>
             </li>
             <li>
@@ -781,13 +787,15 @@ export function DirectContactSection({ standalone = false }) {
                 href={profile.github}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="contact-card card-lift"
+                className="contact-card"
               >
+                <span className="contact-card-icon">
+                  <GithubIcon size={16} />
+                </span>
                 <div>
                   <p className="contact-card-title">Follow on GitHub</p>
                   <p className="contact-card-desc">Code repositories, side projects & commits</p>
                 </div>
-                <ArrowUpRightIcon size={14} />
               </a>
             </li>
           </ul>
@@ -810,44 +818,40 @@ export function DirectContactSection({ standalone = false }) {
           <p>Prefer to write? Drop a note here and it lands straight in my inbox.</p>
 
           <form onSubmit={handleSubmit} className="contact-form">
-            <div className="form-group">
-              <label htmlFor="contact-name" className="form-label">
-                Name
-              </label>
-              <input
-                id="contact-name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                className="form-input"
-              />
+            <div className="form-row-2col">
+              <div className="form-group">
+                <input
+                  id="contact-name"
+                  type="text"
+                  required
+                  aria-label="Name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Name"
+                  className="form-input"
+                />
+              </div>
+
+              <div className="form-group">
+                <input
+                  id="contact-email"
+                  type="email"
+                  required
+                  aria-label="Email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  className="form-input"
+                />
+              </div>
             </div>
 
             <div className="form-group">
-              <label htmlFor="contact-email" className="form-label">
-                Email
-              </label>
-              <input
-                id="contact-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="your.email@example.com"
-                className="form-input"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="contact-message" className="form-label">
-                Message
-              </label>
               <textarea
                 id="contact-message"
                 required
-                rows={4}
+                aria-label="Message"
+                rows={5}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Drop a note with any feedback, project idea, or internship role..."
@@ -963,12 +967,25 @@ export function ThoughtAndVisitorCounter() {
       </figure>
 
       <div className="visitor-badge" title="Live visitor counter">
-        <span className="visitor-dot pulse-dot" aria-hidden="true" />
         <span>
-          <strong className="visitor-count">
-            {mounted && visitorCount !== null ? visitorCount.toLocaleString() : "..."}
+          You are the{" "}
+          <strong className="visitor-count" style={{ color: "var(--foreground)" }}>
+            {mounted && visitorCount !== null
+              ? (() => {
+                  const n = visitorCount;
+                  const s = ["th", "st", "nd", "rd"];
+                  const v = n % 100;
+                  const suffix = s[(v - 20) % 10] || s[v] || s[0];
+                  return (
+                    <>
+                      {n.toLocaleString()}
+                      <sup>{suffix}</sup>
+                    </>
+                  );
+                })()
+              : "..."}
           </strong>{" "}
-          visitors
+          visitor
         </span>
       </div>
     </aside>
