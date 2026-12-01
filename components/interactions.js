@@ -565,33 +565,57 @@ function ProjectPreviewBanner({ type, title }) {
 // GitHub Contribution Heat Map (53 columns x 7 days)
 // -----------------------------------------------------------------------------
 export function ContributionsGraph() {
-  const months = [
-    { name: "Nov", col: 1 },
-    { name: "Dec", col: 5 },
-    { name: "Jan", col: 9 },
-    { name: "Feb", col: 14 },
-    { name: "Mar", col: 18 },
-    { name: "Apr", col: 22 },
-    { name: "May", col: 27 },
-    { name: "Jun", col: 31 },
-    { name: "Jul", col: 36 },
-    { name: "Aug", col: 40 },
-    { name: "Sep", col: 44 },
-    { name: "Oct", col: 49 },
-  ];
+  const [weeks, setWeeks] = useState([]);
+  const [totalContributions, setTotalContributions] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  // Deterministic contribution pattern showing genuine active streak
+  useEffect(() => {
+    let active = true;
+    const loadContributions = async () => {
+      try {
+        const res = await fetch("/api/github-contributions");
+        if (res.ok) {
+          const data = await res.json();
+          if (active && Array.isArray(data.weeks) && data.weeks.length > 0) {
+            setWeeks(data.weeks);
+            setTotalContributions(data.totalContributions);
+          }
+        }
+      } catch {
+        // Keep empty fallback on network error
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadContributions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const displayWeeks =
+    weeks.length > 0
+      ? weeks
+      : Array.from({ length: 53 }, () =>
+          Array.from({ length: 7 }, () => ({ date: "", count: 0, level: 0 }))
+        );
+
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthLabels = displayWeeks.map((week, colIdx) => {
+    const firstDate = week[0]?.date;
+    if (!firstDate) return "";
+    const monthIdx = new Date(firstDate + "T00:00:00Z").getUTCMonth();
+    const prevDate = colIdx > 0 ? displayWeeks[colIdx - 1]?.[0]?.date : null;
+    const prevMonthIdx = prevDate ? new Date(prevDate + "T00:00:00Z").getUTCMonth() : -1;
+    return monthIdx !== prevMonthIdx ? monthNames[monthIdx] : "";
+  });
+
+  // Flatten column-major weeks into row-major cells (7 rows x N columns)
   const cells = [];
-  for (let col = 0; col < 53; col++) {
-    for (let row = 0; row < 7; row++) {
-      // Deterministic pseudo level 0 to 4
-      const seed = (col * 7 + row * 13 + (col % 3) * 5) % 31;
-      let level = 0;
-      if (seed > 24) level = 4;
-      else if (seed > 17) level = 3;
-      else if (seed > 10) level = 2;
-      else if (seed > 4) level = 1;
-      cells.push({ col, row, level });
+  for (let row = 0; row < 7; row++) {
+    for (let col = 0; col < displayWeeks.length; col++) {
+      const day = displayWeeks[col]?.[row] || { date: "", count: 0, level: 0 };
+      cells.push({ ...day, col, row });
     }
   }
 
@@ -601,29 +625,31 @@ export function ContributionsGraph() {
         <h2 className="eyebrow shrink-0">Contributions</h2>
         <span className="divider-line" aria-hidden="true" />
         <p className="eyebrow shrink-0">
-          <span style={{ color: "var(--foreground)" }}>1,450+</span> in the last year
+          <span style={{ color: "var(--foreground)" }}>
+            {loading ? "..." : totalContributions !== null ? totalContributions.toLocaleString() : "—"}
+          </span>{" "}
+          in the last year
         </p>
       </div>
 
       <div className="contrib-scroll-wrap">
         <div className="contrib-grid">
-          {/* Month labels across 53 columns */}
-          {Array.from({ length: 53 }).map((_, colIdx) => {
-            const m = months.find((item) => item.col === colIdx);
-            return (
-              <div key={colIdx} className="contrib-month-label">
-                {m ? m.name : ""}
-              </div>
-            );
-          })}
+          {monthLabels.map((label, colIdx) => (
+            <div key={colIdx} className="contrib-month-label">
+              {label}
+            </div>
+          ))}
 
-          {/* 7 rows of cells */}
           {cells.map((cell, cIdx) => (
             <div
               key={cIdx}
               className="contrib-cell"
               data-level={cell.level}
-              title={`Level ${cell.level} activity`}
+              title={
+                cell.date
+                  ? `${cell.count} contribution${cell.count === 1 ? "" : "s"} on ${cell.date}`
+                  : "No data"
+              }
             />
           ))}
         </div>
@@ -650,25 +676,62 @@ export function DirectContactSection({ standalone = false }) {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState("idle");
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) return;
 
     setStatus("sending");
-    // Create direct mailto link as reliable fallback and send confirmation
-    const subject = encodeURIComponent(`Portfolio Inquiry from ${name}`);
-    const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`);
-    const mailtoUrl = `mailto:${profile.email}?subject=${subject}&body=${body}`;
+    setErrorMsg("");
 
-    setTimeout(() => {
-      setStatus("success");
-      setName("");
-      setEmail("");
-      setMessage("");
-      // Prompt mail client directly
-      window.location.href = mailtoUrl;
-    }, 600);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, message }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.useClient && data.accessKey) {
+        const clientRes = await fetch("https://api.web3forms.com/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            access_key: data.accessKey,
+            name,
+            email,
+            message,
+            subject: `Portfolio Inquiry from ${name}`,
+            from_name: "Tejas Solanki Portfolio",
+          }),
+        });
+        const clientData = await clientRes.json().catch(() => ({}));
+        if (clientRes.ok && clientData.success) {
+          setStatus("success");
+          setName("");
+          setEmail("");
+          setMessage("");
+          return;
+        }
+        setStatus("error");
+        setErrorMsg(clientData.message || "Failed to send message.");
+        return;
+      }
+
+      if (res.ok && data.ok) {
+        setStatus("success");
+        setName("");
+        setEmail("");
+        setMessage("");
+      } else {
+        setStatus("error");
+        setErrorMsg(data.error || "Something went wrong. Please try again.");
+      }
+    } catch {
+      setStatus("error");
+      setErrorMsg("Network error. Please try again or email directly.");
+    }
   };
 
   return (
@@ -794,12 +857,18 @@ export function DirectContactSection({ standalone = false }) {
 
             <button type="submit" className="submit-btn" disabled={status === "sending"}>
               <SendIcon size={14} />
-              <span>{status === "sending" ? "Opening Email..." : "Send Message"}</span>
+              <span>{status === "sending" ? "Sending..." : "Send Message"}</span>
             </button>
 
             {status === "success" && (
               <div className="form-feedback success">
-                Thanks for reaching out! Your email draft is ready to send.
+                Message sent! Thanks for reaching out — I&apos;ll get back to you soon.
+              </div>
+            )}
+
+            {status === "error" && (
+              <div className="form-feedback error" style={{ color: "#ef4444", fontSize: "0.875rem", marginTop: "0.5rem" }}>
+                {errorMsg}
               </div>
             )}
           </form>
@@ -897,7 +966,7 @@ export function ThoughtAndVisitorCounter() {
         <span className="visitor-dot pulse-dot" aria-hidden="true" />
         <span>
           <strong className="visitor-count">
-            {mounted && visitorCount !== null ? visitorCount.toLocaleString() : "1"}
+            {mounted && visitorCount !== null ? visitorCount.toLocaleString() : "..."}
           </strong>{" "}
           visitors
         </span>
